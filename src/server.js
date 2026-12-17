@@ -192,6 +192,39 @@ app.post('/api/vouchers', wrap((req) => saveVoucher(req.body, req.user.username)
 app.put('/api/vouchers/:id', wrap((req) => saveVoucher(req.body, req.user.username, Number(req.params.id))));
 app.delete('/api/vouchers/:id', wrap((req) => deleteVoucher(Number(req.params.id), req.user.username)));
 
+// ---------- held bills (POS) ----------
+app.get('/api/held-bills', wrap((req) => {
+  const { vtype = 'sale', is_pos = 1 } = req.query;
+  return all('SELECT * FROM held_bills WHERE vtype = ? AND is_pos = ? ORDER BY id DESC', String(vtype), Number(is_pos)).map((r) => ({
+    id: r.id,
+    vtype: r.vtype,
+    is_pos: r.is_pos,
+    party: JSON.parse(r.party_json || 'null'),
+    lines: JSON.parse(r.lines_json || '[]'),
+    mobile: r.mobile || '',
+    total: Number(r.total) || 0,
+    created_by: r.created_by || '',
+    at: r.created_at,
+  }));
+}));
+app.post('/api/held-bills', wrap((req) => {
+  const { vtype = 'sale', is_pos = 1, party = null, lines = [], mobile = '', total = 0 } = req.body || {};
+  if (!Array.isArray(lines) || !lines.length) throw new HttpError(400, 'Add at least one item before holding');
+  const r = run(
+    'INSERT INTO held_bills (vtype, is_pos, party_json, lines_json, mobile, total, created_by) VALUES (?,?,?,?,?,?,?)',
+    String(vtype), Number(is_pos) ? 1 : 0, JSON.stringify(party), JSON.stringify(lines), String(mobile || ''), Number(total) || 0, req.user.username
+  );
+  audit(req.user.username, 'hold', String(vtype), Number(r.lastInsertRowid), `${lines.length} items`);
+  return { id: Number(r.lastInsertRowid) };
+}));
+app.delete('/api/held-bills/:id', wrap((req) => {
+  const row = get('SELECT id, vtype FROM held_bills WHERE id = ?', Number(req.params.id));
+  if (!row) throw new HttpError(404, 'Held bill not found');
+  run('DELETE FROM held_bills WHERE id = ?', row.id);
+  audit(req.user.username, 'recall', row.vtype, row.id);
+  return { ok: true };
+}));
+
 // ---------- reports ----------
 const fy = () => {
   const c = get('SELECT fy_start FROM company WHERE id = 1');

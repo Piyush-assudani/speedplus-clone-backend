@@ -149,6 +149,18 @@ CREATE TABLE IF NOT EXISTS audit_log (
   entity_id INTEGER,
   detail TEXT
 );
+
+CREATE TABLE IF NOT EXISTS held_bills (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vtype TEXT NOT NULL,
+  is_pos INTEGER NOT NULL DEFAULT 1,
+  party_json TEXT DEFAULT '{}',
+  lines_json TEXT NOT NULL DEFAULT '[]',
+  mobile TEXT DEFAULT '',
+  total REAL DEFAULT 0,
+  created_by TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now','localtime'))
+);
 `);
 
 export function tx(fn) {
